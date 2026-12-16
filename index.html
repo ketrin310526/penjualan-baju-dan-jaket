@@ -259,7 +259,7 @@ $("checkout").onclick = () => {
     return `- ${p.nama} (${i.ukuran}) x${i.qty} = ${rupiah(p.harga * i.qty)}`;
   });
   const pesan = `Halo Lapis, saya ingin memesan:\n${baris.join("\n")}\nTotal: ${rupiah(total)}`;
-  window.open(`https://wa.me/${NO_WA}?text=${encodeURIComponent(pesan)}`, "_blank");
+  location.href = `https://wa.me/6285758669690?text=${encodeURIComponent(pesan)}`;
 };
 
 let timer;
