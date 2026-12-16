@@ -149,7 +149,20 @@ footer{background:var(--tinta);color:var(--kertas);padding:40px 5vw;display:grid
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+if (!userAktif) {
+  return toast("Silakan masuk sebelum memesan");
+}
+
+const { error } = await db.from("pesanan").insert({
+  user_id: userAktif.id,
+  nama,
+  nomor_wa: nomor,
+  detail: baris.join("\n"),
+  jumlah,
+  total
+});
+
+if (error) throw error;>
 <script>
 // Data produk — ubah/tambah sesuai stok toko Anda
 const produk = [
