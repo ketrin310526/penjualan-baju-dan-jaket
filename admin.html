@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin Lapis</title>
+<style>
+:root{--kertas:#EEF1F4;--tinta:#1B2733;--biru:#2F5D8A;--putih:#fff;--garis:#cdd5dd}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{font-family:system-ui,sans-serif;background:var(--kertas);color:var(--tinta);line-height:1.5}
+input,select,button{font:inherit;color:inherit}
+input,select{padding:9px 12px;border:1px solid var(--garis);border-radius:4px;background:var(--putih)}
+button{cursor:pointer;border:0;border-radius:4px;padding:9px 16px;background:var(--biru);color:var(--putih);font-weight:600}
+button:disabled{opacity:.6;cursor:wait}
+#login{max-width:360px;margin:12vh auto;background:var(--putih);padding:28px;border-radius:8px;display:grid;gap:8px}
+.pesan{color:#a33;min-height:1.5em;font-size:.9rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 4vw;background:var(--tinta);color:var(--putih)}
+main{padding:20px 4vw}
+.alat{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.alat input{flex:1;min-width:200px}
+.bungkus{overflow-x:auto;background:var(--putih);border-radius:8px}
+table{width:100%;border-collapse:collapse;min-width:1000px}
+th,td{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid var(--garis)}
+th{font-size:.85rem}
+td.detail{white-space:pre-line;overflow-wrap:anywhere}
+td a{color:var(--biru)}
+.hapus{background:#a33}
+</style>
+</head>
+<body>
+<form id="login">
+  <h1>Admin Lapis</h1>
+  <label for="username">Username</label>
+  <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <p class="pesan" id="pesanLogin" role="alert"></p>
+  <button id="masuk">Masuk</button>
+</form>
+
+<div id="dashboard" hidden>
+  <header><strong>Dashboard Pesanan</strong><button id="keluar">Keluar</button></header>
+  <main>
+    <div class="alat">
+      <input id="cari" type="search" placeholder="Cari nama pemesan" aria-label="Cari nama pemesan">
+      <button id="muat">Muat ulang</button>
+    </div>
+    <p class="pesan" id="info" role="status"></p>
+    <div class="bungkus">
+      <table>
+        <thead><tr><th>Tanggal Pesan</th><th>Nama Pemesan</th><th>Nomor WhatsApp</th><th>Alamat</th><th>Detail Pesanan</th><th>Jumlah</th><th>Status Pesanan</th><th>Aksi</th></tr></thead>
+        <tbody id="isi"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://linkydzcccyjjnsdgalp.supabase.co";
+const SUPABASE_KEY = "sb_publishable_sPNphKjCC1KnCM4kT0_9NA_KLzqo_Hm";
+// Username yang diketik -> email akun admin di Supabase. Password TIDAK ditulis di sini.
+const AKUN_ADMIN = { adminketrin: "adminketrin@example.com" };
+const STATUS = ["Menunggu", "Diproses", "Selesai"];
+
+const $ = id => document.getElementById(id);
+const db = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+let data = [];
+
+function tampilLogin(teks = ""){
+  data = []; $("isi").replaceChildren();
+  $("dashboard").hidden = true; $("login").hidden = false;
+  $("pesanLogin").textContent = teks;
+}
+
+// Hanya akun yang terdaftar di tabel "admins" yang boleh masuk
+async function bukaDashboard(user){
+  const { data: baris, error } = await db.from("admins").select("user_id").eq("user_id", user.id);
+  if (error || !baris.length){
+    await db.auth.signOut({ scope: "local" });
+    return tampilLogin(error ? "Gagal memeriksa admin: " + error.message : "Akun ini bukan admin.");
+  }
+  $("login").hidden = true; $("dashboard").hidden = false;
+  muat();
+}
+
+async function muat(){
+  $("info").textContent = "Memuat...";
+  const { data: hasil, error } = await db.from("pesanan").select("*").order("created_at", { ascending: false });
+  if (error) return $("info").textContent = "Gagal memuat: " + error.message;
+  data = hasil; render();
+}
+
+// Data berasal dari pengunjung, jadi selalu ditulis sebagai teks (bukan HTML)
+function sel(tr, teks, kelas){
+  const td = tr.insertCell(); td.textContent = teks; if (kelas) td.className = kelas; return td;
+}
+
+function render(){
+  const kata = $("cari").value.trim().toLowerCase();
+  const tampil = data.filter(d => d.nama.toLowerCase().includes(kata));
+  $("isi").replaceChildren();
+  tampil.forEach(d => {
+    const tr = $("isi").insertRow();
+    sel(tr, new Date(d.created_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }));
+    sel(tr, d.nama);
+    const a = document.createElement("a");
+    a.href = "https://wa.me/" + d.nomor_wa.replace(/\D/g, ""); a.target = "_blank"; a.rel = "noopener";
+    a.textContent = d.nomor_wa;
+    sel(tr, "").append(a);
+    sel(tr, d.alamat || "-", "detail");
+    sel(tr, d.detail + "\nTotal: Rp" + Number(d.total).toLocaleString("id-ID"), "detail");
+    sel(tr, d.jumlah);
+
+    const pilih = document.createElement("select");
+    pilih.setAttribute("aria-label", "Status pesanan " + d.nama);
+    STATUS.forEach(s => pilih.add(new Option(s, s, false, s === d.status)));
+    pilih.onchange = () => ubahStatus(d, pilih);
+    sel(tr, "").append(pilih);
+
+    const hapus = document.createElement("button");
+    hapus.textContent = "Hapus"; hapus.className = "hapus";
+    hapus.onclick = () => hapusData(d);
+    sel(tr, "").append(hapus);
+  });
+  $("info").textContent = tampil.length ? tampil.length + " pesanan" : (data.length ? "Nama tidak ditemukan." : "Belum ada pesanan.");
+}
+
+async function ubahStatus(d, pilih){
+  pilih.disabled = true;
+  const { data: hasil, error } = await db.from("pesanan").update({ status: pilih.value }).eq("id", d.id).select("id");
+  pilih.disabled = false;
+  if (error || !hasil.length){ pilih.value = d.status; return alert("Status gagal diubah. " + (error?.message || "")); }
+  d.status = pilih.value;
+}
+
+async function hapusData(d){
+  if (!confirm("Hapus pesanan dari " + d.nama + "? Data tidak bisa dikembalikan.")) return;
+  const { data: hasil, error } = await db.from("pesanan").delete().eq("id", d.id).select("id");
+  if (error || !hasil.length) return alert("Gagal menghapus. " + (error?.message || ""));
+  data = data.filter(x => x.id !== d.id); render();
+}
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  if (!db) return tampilLogin("Tidak bisa terhubung. Cek internet lalu muat ulang.");
+  // Abaikan spasi, huruf besar, dan titik di akhir. Email admin juga diterima.
+  const nama = $("username").value.toLowerCase().replace(/\s/g, "").replace(/\.+$/, "");
+  const email = Object.values(AKUN_ADMIN).includes(nama) ? nama
+    : Object.hasOwn(AKUN_ADMIN, nama) ? AKUN_ADMIN[nama] : null;
+  if (!email) return tampilLogin("Username tidak dikenal. Ketik: adminketrin");
+  $("masuk").disabled = true; $("pesanLogin").textContent = "";
+  const { data: hasil, error } = await db.auth.signInWithPassword({ email, password: $("password").value });
+  $("masuk").disabled = false;
+  if (error) return tampilLogin("Gagal masuk (" + email + "): " + error.message);
+  $("password").value = "";
+  bukaDashboard(hasil.user);
+};
+$("keluar").onclick = async () => { await db.auth.signOut({ scope: "local" }); tampilLogin(); };
+$("cari").oninput = render;
+$("muat").onclick = muat;
+if (db) db.auth.getSession().then(({ data: s }) => s.session && bukaDashboard(s.session.user));
+</script>
+</body>
+</html>

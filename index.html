@@ -1,7 +1,5 @@
 <!DOCTYPE html>
-<html lang="id"><section id="
-  </div>
-</section>
+<html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -67,9 +65,13 @@ footer{background:var(--tinta);color:var(--kertas);padding:40px 5vw;display:grid
 .qty button{width:26px;height:26px;border:1px solid var(--garis);background:var(--putih);border-radius:3px}
 .hapus{background:none;border:0;color:#a33;font-size:.85rem;justify-self:end}
 .panel-foot{padding:20px;border-top:1px solid var(--garis);display:grid;gap:14px}
+.panel{overflow-y:auto}
+#daftar{min-height:140px}
+.panel-foot textarea{resize:vertical;color:inherit}
+.panel-foot input,.panel-foot textarea{font:inherit;padding:10px 12px;border:1px solid var(--garis);border-radius:4px;width:100%}
 .total{display:flex;justify-content:space-between;font-size:1.1rem}
 
-.toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,30px);background:var(--tinta);color:var(--putih);padding:10px 20px;border-radius:4px;opacity:0;transition:.3s;z-index:40}
+.toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,30px);background:var(--tinta);color:var(--putih);padding:10px 20px;border-radius:4px;opacity:0;transition:.3s;z-index:40;pointer-events:none}
 .toast.tampil{opacity:1;transform:translate(-50%,0)}
 
 .akun-btn{background:transparent;border:1px solid var(--tinta);color:var(--tinta);padding:7px 16px;border-radius:4px}
@@ -92,7 +94,7 @@ footer{background:var(--tinta);color:var(--kertas);padding:40px 5vw;display:grid
 </head>
 <body>
 <header class="topbar">
-  <a href="#" class="logo">KETRIN STORE</a>
+  <a href="#" class="logo">Lapis</a>
   <nav>
     <a href="#produk">Produk</a>
     <a href="#kontak">Kontak</a>
@@ -118,8 +120,9 @@ footer{background:var(--tinta);color:var(--kertas);padding:40px 5vw;display:grid
 </section>
 
 <footer id="kontak">
-  <p><strong>Lapis</strong> — pesan lewat WhatsApp di 6285758669690 atau ketrinerianta9@gmail.com</p>
+  <p><strong>Lapis</strong> — hubungi kami di ketrinerianta9@gmail.com</p>
   <p>Buka setiap hari, 09.00–21.00 WIB.</p>
+  <p><a href="admin.html" style="text-decoration:underline">Masuk Admin</a></p>
 </footer>
 
 <div class="overlay" id="overlay"></div>
@@ -131,7 +134,10 @@ footer{background:var(--tinta);color:var(--kertas);padding:40px 5vw;display:grid
   <ul id="daftar"></ul>
   <div class="panel-foot">
     <div class="total"><span>Total</span><strong id="total">Rp0</strong></div>
-    <button class="btn full" id="checkout">Pesan via WhatsApp</button>
+    <input id="namaPemesan" placeholder="Nama pemesan" aria-label="Nama pemesan" autocomplete="name" maxlength="80">
+    <input id="waPemesan" type="tel" placeholder="Nomor WhatsApp Anda (08...)" aria-label="Nomor WhatsApp Anda" autocomplete="tel" maxlength="20">
+    <textarea id="alamatPemesan" rows="3" placeholder="Alamat pengiriman lengkap" aria-label="Alamat pengiriman" autocomplete="street-address" maxlength="300"></textarea>
+    <button class="btn full" id="checkout">Pesan Sekarang</button>
   </div>
 </aside>
 <dialog class="modal" id="modalAuth" aria-labelledby="judulAuth">
@@ -151,20 +157,7 @@ footer{background:var(--tinta);color:var(--kertas);padding:40px 5vw;display:grid
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 
-if (!userAktif) {
-  return toast("Silakan masuk sebelum memesan");
-}
-
-const { error } = await db.from("pesanan").insert({
-  user_id: userAktif.id,
-  nama,
-  nomor_wa: nomor,
-  detail: baris.join("\n"),
-  jumlah,
-  total
-});
-
-if (error) throw error;>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // Data produk — ubah/tambah sesuai stok toko Anda
 const produk = [
@@ -175,7 +168,6 @@ const produk = [
   {id:5, nama:"Jaket Bomber", kat:"jaket", harga:359000, emoji:"🧥", warna:"#cdd8c6", ukuran:["S","M","L"]},
   {id:6, nama:"Jaket Parasut Anti Air", kat:"jaket", harga:289000, emoji:"🧥", warna:"#f0d2c4", ukuran:["M","L","XL"]}
 ];
-const NO_WA = "6285758669690";   
 
 const rupiah = n => "Rp" + n.toLocaleString("id-ID");
 let keranjang = [];
@@ -266,15 +258,39 @@ $("btnKeranjang").onclick = () => bukaPanel(true);
 $("tutup").onclick = overlay.onclick = () => bukaPanel(false);
 document.addEventListener("keydown", e => e.key === "Escape" && bukaPanel(false));
 
-$("checkout").onclick = () => {
+$("checkout").onclick = async () => {
   if (!keranjang.length) return toast("Keranjang masih kosong");
-  let total = 0;
+  const nama = $("namaPemesan").value.trim();
+  const nomor = $("waPemesan").value.replace(/\D/g, "").replace(/^0/, "62");
+  if (nama.length < 2) return toast("Isi nama pemesan");
+  if (!/^62\d{8,13}$/.test(nomor)) return toast("Isi nomor WhatsApp yang benar (08...)");
+
+  const alamat = $("alamatPemesan").value.trim();
+  if (alamat.length < 10) return toast("Isi alamat pengiriman lengkap");
+
+  let total = 0, jumlah = 0;
   const baris = keranjang.map(i => {
-    const p = produk.find(x => x.id === i.id); total += p.harga * i.qty;
+    const p = produk.find(x => x.id === i.id); total += p.harga * i.qty; jumlah += i.qty;
     return `- ${p.nama} (${i.ukuran}) x${i.qty} = ${rupiah(p.harga * i.qty)}`;
   });
-  const pesan = `Halo Lapis, saya ingin memesan:\n${baris.join("\n")}\nTotal: ${rupiah(total)}`;
-  location.href = `https://wa.me/6285758669690?text=${encodeURIComponent(pesan)}`;
+  const tombol = $("checkout");
+  tombol.disabled = true;
+  // Simpan pesanan ke database agar muncul di dashboard admin
+  try {
+    const { error } = await Promise.race([
+      db.from("pesanan").insert({ nama, nomor_wa: nomor, alamat, detail: baris.join("\n"), jumlah, total }),
+      new Promise((_, tolak) => setTimeout(() => tolak(new Error("waktu habis")), 10000))
+    ]);
+    if (error) throw error;
+    keranjang = []; simpan();
+    $("namaPemesan").value = $("waPemesan").value = $("alamatPemesan").value = "";
+    bukaPanel(false);
+    alert("Terima kasih, " + nama + ". Pesanan Anda sudah kami terima.");
+  } catch (err) {
+    console.error("Pesanan tidak tersimpan:", err);
+    alert("Pesanan belum terkirim: " + err.message + "\nKeranjang Anda tetap tersimpan, silakan coba lagi.");
+  }
+  tombol.disabled = false;
 };
 
 let timer;
@@ -287,8 +303,8 @@ tampilProduk(); renderKeranjang();
 
 // ===== Login email & password (Supabase Auth) =====
 // Publishable key memang boleh ada di kode web. JANGAN pernah taruh secret / service_role key di sini.
-const SUPABASE_URL = "https://lujefyglwfuvsqxxpatw.supabase.co"; // tanpa /rest/v1/
-const SUPABASE_KEY = "sb_publishable_UHoEVZxBo5MBS4RT2eqtfg_tE4vkqbS";
+const SUPABASE_URL = "https://linkydzcccyjjnsdgalp.supabase.co"; // tanpa /rest/v1/
+const SUPABASE_KEY = "sb_publishable_sPNphKjCC1KnCM4kT0_9NA_KLzqo_Hm";
 const db = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
 const modal = $("modalAuth"), pesanAuth = $("pesanAuth");
